@@ -1,0 +1,47 @@
+openapi: 3.1.0
+info:
+  title: James Burrow API
+  version: 0.1.0
+  description: Service liveness and PostgreSQL readiness endpoints.
+paths:
+  /health:
+    get:
+      summary: Check whether the API process responds
+      responses:
+        '200':
+          description: API is responding
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+  /ready:
+    get:
+      summary: Check PostgreSQL connectivity
+      responses:
+        '200':
+          description: Database is reachable
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+        '503':
+          description: Database is unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: unavailable
