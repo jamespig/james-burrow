@@ -64,3 +64,19 @@ export TEST_DATABASE_URL='postgres://burrow:burrow-local-only@127.0.0.1:54329/bu
 如果已修改本機 PostgreSQL 帳密或 port，請相應修改 URL。缺少 `TEST_DATABASE_URL` 時完整檢查會失敗，避免整合測試被跳過而誤以為全部通過。平常也可以單獨執行 `go test ./...`，但沒有設定 `TEST_DATABASE_URL` 時資料庫整合測試會跳過，不能取代完整檢查。
 
 `.github/workflows/ci.yml` 於 push、pull request 或手動觸發時，以獨立的 PostgreSQL 服務執行相同的 `./check.sh`。GitHub repository 建立並推送後，才能實際驗證遠端 workflow。
+
+## 註冊白名單與角色維護
+
+`burrow-admin` 是由有資料庫權限的維運者執行的命令列工具，沒有公開 HTTP 入口。使用前請確認 `DATABASE_URL` 指向正確的環境，並已執行 migration；正式環境需要透過部署平台提供受限的資料庫憑證與操作紀錄。不要將憑證放進指令參數、Git 或日誌。
+
+```sh
+go run ./cmd/burrow-admin allowlist add 'tester@example.com'
+go run ./cmd/burrow-admin allowlist list
+go run ./cmd/burrow-admin allowlist remove 'tester@example.com'
+go run ./cmd/burrow-admin role set 'member@example.com' admin
+go run ./cmd/burrow-admin role set 'admin@example.com' member
+```
+
+輸入 Email 會去除前後空白並轉小寫，不會移除句點或 `+` 標記。新增已存在或移除不存在的白名單項目會回報現狀；移除白名單不會停用或刪除既有會員。角色只能指派給已存在的會員；將最後一位啟用中的管理員降為 member 會被拒絕。角色工具使用資料庫交易鎖協調並行操作，未來其他角色／帳號停用寫入流程也必須採用一致的鎖與規則；直接修改 SQL 可以繞過工具規則。
+
+Email 註冊 API 尚未實作。未來建立會員的程式必須在**同一資料庫交易**呼叫 `management.RequireRegistration` 後再新增會員，才能正確檢查白名單並避免與移除操作競爭；資料庫的會員預設角色為 `member`，公開 API 不應接受可自行指定的角色。
