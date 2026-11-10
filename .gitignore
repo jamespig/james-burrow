@@ -4,3 +4,7 @@
 /bin/
 *.test
 .DS_Store
+
+# Per-machine task context and handoff
+/CONTEXT.md
+/STATE.md

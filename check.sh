@@ -22,6 +22,6 @@ printf '%s\n' 'Building packages...'
 go build ./...
 
 printf '%s\n' 'Running unit and PostgreSQL integration tests...'
-go test -count=1 ./...
+go run ./internal/cmd/testgate
 
 printf '%s\n' 'GATE: PASS'
