@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/jamespig/james-burrow/internal/config"
 	"github.com/jamespig/james-burrow/internal/database"
+	"github.com/jamespig/james-burrow/internal/maildev"
+	"github.com/jamespig/james-burrow/internal/registration"
 	"github.com/jamespig/james-burrow/internal/server"
 )
 
@@ -32,7 +35,7 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	srv := &http.Server{Addr: cfg.Address(), Handler: server.NewHandler(pool.Ping), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: cfg.Address(), Handler: server.NewHandler(pool.Ping, registration.Handler{Service: registration.New(pool, maildev.Mailer{Addr: "127.0.0.1:1025", VerifyURL: "http://" + net.JoinHostPort("localhost", cfg.Port) + "/verify-email"})}), ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	result := make(chan error, 1)

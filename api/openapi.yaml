@@ -45,3 +45,70 @@ paths:
                   status:
                     type: string
                     const: unavailable
+  /auth/register:
+    post:
+      summary: Request registration and email verification
+      description: Returns a generic accepted response whether an address is eligible or already registered. Local email delivery only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: {type: string}
+      responses:
+        '202': {description: If eligible further instructions will be sent}
+        '400': {description: Invalid request}
+        '503': {description: Service unavailable}
+  /auth/email/resend:
+    post:
+      summary: Request a new verification email
+      description: Generic response; requests for the same address are silently limited to one per five minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: {type: string}
+      responses:
+        '202': {description: If eligible further instructions will be sent}
+        '400': {description: Invalid request}
+        '503': {description: Service unavailable}
+  /auth/email/verify:
+    post:
+      summary: Complete registration after receiving the email link
+      description: The one-time token, name and password are required. Atomically creates a verified member and does not create a login session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password, display_name]
+              properties:
+                token: {type: string}
+                password: {type: string, description: "12 to 1024 UTF-8 bytes"}
+                display_name: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '204': {description: Verified member created}
+        '400': {description: Invalid or expired token or request}
+        '503': {description: Service unavailable}
+
+  /verify-email:
+    get:
+      summary: Open the local development verification page
+      description: Local test page reads the token from the URL fragment, then asks for name and password before submission. Requires JavaScript.
+      responses:
+        '200':
+          description: Verification page
+          content:
+            text/html:
+              schema: {type: string}

@@ -1,6 +1,6 @@
 # James Burrow
 
-Go 會員驗證後端：本階段提供 HTTP 服務、PostgreSQL 連線與 migration；會員及登入 API 尚未實作。
+Go 會員驗證後端：本階段提供本機 Email 註冊、信箱驗證與 PostgreSQL migration；密碼登入與 session API 尚未實作。
 
 ## 需求
 
@@ -79,4 +79,30 @@ go run ./cmd/burrow-admin role set 'admin@example.com' member
 
 輸入 Email 會去除前後空白並轉小寫，不會移除句點或 `+` 標記。新增已存在或移除不存在的白名單項目會回報現狀；移除白名單不會停用或刪除既有會員。角色只能指派給已存在的會員；將最後一位啟用中的管理員降為 member 會被拒絕。角色工具使用資料庫交易鎖協調並行操作，未來其他角色／帳號停用寫入流程也必須採用一致的鎖與規則；直接修改 SQL 可以繞過工具規則。
 
-Email 註冊 API 尚未實作。未來建立會員的程式必須在**同一資料庫交易**呼叫 `management.RequireRegistration` 後再新增會員，才能正確檢查白名單並避免與移除操作競爭；資料庫的會員預設角色為 `member`，公開 API 不應接受可自行指定的角色。
+Email 註冊程式必須在**同一資料庫交易**呼叫 `management.RequireRegistration` 後再新增會員，才能正確檢查白名單並避免與移除操作競爭；資料庫的會員預設角色為 `member`，公開 API 不應接受可自行指定的角色。
+
+## 本機 Email 註冊（開發中）
+
+啟動本機測試收件服務：`docker compose --profile dev-mail up -d mailpit`；收件畫面為 `http://127.0.0.1:8025`。目前寄信程式只允許連接本機測試 SMTP，不支援正式環境或真實寄信。
+
+先用 `burrow-admin` 將測試 Email 加入白名單，再呼叫 `POST /auth/register`，JSON 只需 `email`。在本機收件匣開啟驗證連結，填入名稱和密碼後提交，才會建立已驗證的會員及密碼。密碼限制為 12–1024 UTF-8 bytes，名稱上限 100 字元；不會自動登入。連結 token 放在網址 fragment，頁面載入後會清除網址中的 token，並在提交表單時將 token 和資料送到 `POST /auth/email/verify`。不要在記錄或公開場合貼上 token、密碼或完整驗證連結。
+
+重寄使用 `POST /auth/email/resend`，提供 `email`；相同信箱 5 分鐘內不會寄出新信。連結有效 24 小時，重寄會取代舊連結。寄信失敗時不會恢復舊連結，請稍後重寄；同一信箱最多保留一筆待註冊資料；過期後可透過下方維運指令清理。完成註冊時會再次確認白名單，既有會員不會被合併或覆寫；舊版流程留下的未驗證會員也不會自動轉換，需要維運者個別處理。正式郵件服務、註冊防濫用、清理排程與登入功能尚待完成或確認，不應部署至公開環境。
+
+啟動 `dev-mail` profile 的 Mailpit 後，可額外驗證本機 SMTP 寄信及完整驗證 API 流程（使用測試資料庫與獨立 schema）：
+
+```sh
+MAILPIT_E2E=1 go test ./internal/server -run '^TestIntegrationMailpitDelivery$' -v
+```
+
+此測試需要先設定 `TEST_DATABASE_URL`，並使用本機 Mailpit 的預設連接埠；一般 CI 不依賴 Mailpit，因此需另行執行。
+
+## 清理過期待註冊資料
+
+驗證連結超過 24 小時即無效；清理工作僅刪除 `pending_registrations` 中已到期的紀錄，不刪除會員、白名單或尚未到期的連結。使用者可在清理後重新申請註冊。先確認 `DATABASE_URL` 指向預期環境並已執行所有 migration，再執行：
+
+```sh
+go run ./cmd/cleanup-registrations
+```
+
+指令每批最多清理 500 筆，單次最多處理 50,000 筆；到達上限時會以非零狀態結束，應再次執行。其他交易鎖住的紀錄會略過，留給下次執行處理。每次輸出清理數量，不輸出 Email 或 token。指令本身不會自動執行：本機需手動執行；部署 Cloud Run 後，可規劃以 Cloud Run Job 和排程器定期執行，並設定失敗重試與監控。目前尚未建立 job 或排程。舊版流程產生的未驗證 `users` 不屬於此清理範圍。

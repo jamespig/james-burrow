@@ -29,6 +29,7 @@ var baseTests = []testKey{
 }
 var registrationTests = []testKey{
 	{"github.com/jamespig/james-burrow/internal/registration", "TestIntegrationRegistrationHTTP"},
+	{"github.com/jamespig/james-burrow/internal/registration", "TestIntegrationCleanupExpired"},
 	{"github.com/jamespig/james-burrow/internal/server", "TestIntegrationRegistrationRouter"},
 	{"github.com/jamespig/james-burrow/internal/maildev", "TestLocalSMTP"},
 	{"github.com/jamespig/james-burrow/internal/maildev", "TestRejectNonLocalSMTP"},
