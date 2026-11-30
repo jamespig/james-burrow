@@ -115,3 +115,9 @@ go run ./cmd/cleanup-registrations
 伺服器需要 `JWT_KEY_ID` 與 `JWT_KEY`；後者是至少 32 bytes 隨機值的無 padding base64url 編碼。可依本機啟動範例產生；勿將金鑰寫入 Git 或日誌。不同環境使用不同金鑰。選用的 `JWT_OLD_KEY_ID` 與 `JWT_OLD_KEY` 必須一起設定，且 ID 與目前金鑰不同；舊金鑰只用來驗證。輪替第一階段將新金鑰設為舊驗證金鑰，讓所有實例先認得它，並繼續用現有金鑰簽發；第二階段交換目前與舊金鑰的設定，逐步切換所有實例使用新金鑰簽發；最後等最後一個實例停止用舊金鑰簽發後至少 15 分鐘及時鐘誤差，再移除舊驗證金鑰。金鑰外洩時立即停止信任該金鑰。正式環境使用 Secret Manager 並限制讀取權限。
 
 呼叫 `POST /auth/login` 提供 `email` 與 `password`，成功回傳 access token、refresh token 及 session 到期時間。受保護請求以 Bearer access token 驗證；refresh 與登出端點尚未實作。重新啟動服務時應沿用同一把本機金鑰，否則舊 access token 會失效。登入限流、網頁 Cookie 和 CSRF 尚待後續工作，公開部署前須完成。
+
+## 第一位管理員與密碼恢復（本機驗證中）
+
+`burrow-admin bootstrap <email>` 建立第一位管理員；只在沒有任何 admin（包含停用者）且 Email 尚不存在時成功。`burrow-admin recover-password <email>` 僅重設已有密碼的啟用中管理員，並在同一交易撤銷其 session 與未使用的密碼重設憑證。這些指令需要能讀入且不回顯的互動終端，顯示資料庫名稱、資料庫伺服器地址與帳號供核對；確認目標後輸入 YES，再輸入兩次密碼。密碼不要放入參數、檔案、環境變數、日誌或自動化輸出。建立的顯示名稱預設為 Administrator。
+
+資料庫識別資訊需與獨立確認的部署資訊核對；地址可能是代理或 socket，不能單獨作環境身分證明。執行權限由雲端 IAM、資料庫權限、網路隔離及稽核落實，且維運帳號應具備 MFA。CLI 不會驗證操作人身分或自行提供稽核。正式上線前須於隔離線上環境驗證安全輸入、權限與稽核，Cloud Run 的輸入方式尚未確定。受入侵時除重設密碼外，應檢查 session、角色、登入方式和雲端憑證；雲端帳號無法登入時須先恢復雲端帳號。Email 自助重設尚未實作。未來 refresh 實作必須先鎖定會員列再鎖 session 並檢查撤銷，並測試與恢復並行，避免舊 token 復活。

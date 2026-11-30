@@ -19,7 +19,9 @@ const usage = `Usage:
   burrow-admin allowlist add <email>
   burrow-admin allowlist remove <email>
   burrow-admin allowlist list
-  burrow-admin role set <email> <admin|member>`
+  burrow-admin role set <email> <admin|member>
+  burrow-admin bootstrap <email>
+  burrow-admin recover-password <email>`
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
@@ -35,6 +37,9 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if len(args) == 2 && (args[0] == "bootstrap" || args[0] == "recover-password") {
+		return interactiveAdmin(cfg.DatabaseURL, args, out)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	pool, err := database.Open(ctx, cfg.DatabaseURL)
@@ -45,6 +50,9 @@ func run(args []string, out io.Writer) error {
 	return execute(ctx, pool, args, out)
 }
 func validateArgs(args []string) error {
+	if len(args) == 2 && (args[0] == "bootstrap" || args[0] == "recover-password") && args[1] != "" {
+		return nil
+	}
 	if len(args) == 2 && args[0] == "allowlist" && args[1] == "list" {
 		return nil
 	}

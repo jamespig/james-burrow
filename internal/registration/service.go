@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jamespig/james-burrow/internal/identity"
 	"github.com/jamespig/james-burrow/internal/management"
-	"golang.org/x/crypto/argon2"
+	passwordpkg "github.com/jamespig/james-burrow/internal/password"
 )
 
 var ErrInvalidToken = errors.New("invalid or expired verification token")
@@ -52,14 +52,6 @@ func randomUUID() (string, error) {
 func hashToken(token string) string {
 	h := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(h[:])
-}
-func hashPassword(password string) (string, error) {
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return "", err
-	}
-	h := argon2.IDKey([]byte(password), salt, 2, 19*1024, 1, 32)
-	return fmt.Sprintf("$argon2id$v=19$m=19456,t=2,p=1$%s$%s", base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(h)), nil
 }
 
 // Register requests a one-time registration link without creating credentials.
@@ -121,7 +113,7 @@ func (s *Service) Complete(ctx context.Context, token, password, name string) er
 	if _, err := base64.RawURLEncoding.DecodeString(token); err != nil {
 		return ErrInvalidToken
 	}
-	hash, err := hashPassword(password)
+	hash, err := passwordpkg.Hash(password)
 	if err != nil {
 		return err
 	}

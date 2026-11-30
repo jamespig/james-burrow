@@ -15,6 +15,9 @@ func TestValidateArgs(t *testing.T) {
 		{[]string{"role", "set", "a@example.com", "owner"}, false},
 		{[]string{"allowlist", "add"}, false},
 		{[]string{"help"}, false},
+		{[]string{"bootstrap", "a@example.test"}, true},
+		{[]string{"recover-password", "a@example.test"}, true},
+		{[]string{"bootstrap", "a@example.test", "secret"}, false},
 	} {
 		if (validateArgs(tc.args) == nil) != tc.valid {
 			t.Errorf("validateArgs(%v), want valid=%v", tc.args, tc.valid)
