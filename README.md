@@ -1,6 +1,6 @@
 # James Burrow
 
-Go 會員驗證後端：本階段提供本機 Email 註冊、信箱驗證與 PostgreSQL migration；密碼登入與 session API 尚未實作。
+Go 會員驗證後端：提供本機 Email 註冊、信箱驗證、密碼登入及 PostgreSQL migration。refresh 輪替與登出尚待實作。
 
 ## 需求
 
@@ -20,6 +20,9 @@ docker compose up -d --wait
 
 ```sh
 export DATABASE_URL='postgres://burrow:burrow-local-only@127.0.0.1:54329/burrow?sslmode=disable'
+# 僅供本機使用；每個環境均應產生獨立隨機金鑰。
+export JWT_KEY_ID=local-1
+export JWT_KEY=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
 go run ./cmd/migrate up
 go run ./cmd/server
 ```
@@ -87,7 +90,7 @@ Email 註冊程式必須在**同一資料庫交易**呼叫 `management.RequireRe
 
 先用 `burrow-admin` 將測試 Email 加入白名單，再呼叫 `POST /auth/register`，JSON 只需 `email`。在本機收件匣開啟驗證連結，填入名稱和密碼後提交，才會建立已驗證的會員及密碼。密碼限制為 12–1024 UTF-8 bytes，名稱上限 100 字元；不會自動登入。連結 token 放在網址 fragment，頁面載入後會清除網址中的 token，並在提交表單時將 token 和資料送到 `POST /auth/email/verify`。不要在記錄或公開場合貼上 token、密碼或完整驗證連結。
 
-重寄使用 `POST /auth/email/resend`，提供 `email`；相同信箱 5 分鐘內不會寄出新信。連結有效 24 小時，重寄會取代舊連結。寄信失敗時不會恢復舊連結，請稍後重寄；同一信箱最多保留一筆待註冊資料；過期後可透過下方維運指令清理。完成註冊時會再次確認白名單，既有會員不會被合併或覆寫；舊版流程留下的未驗證會員也不會自動轉換，需要維運者個別處理。正式郵件服務、註冊防濫用、清理排程與登入功能尚待完成或確認，不應部署至公開環境。
+重寄使用 `POST /auth/email/resend`，提供 `email`；相同信箱 5 分鐘內不會寄出新信。連結有效 24 小時，重寄會取代舊連結。寄信失敗時不會恢復舊連結，請稍後重寄；同一信箱最多保留一筆待註冊資料；過期後可透過下方維運指令清理。完成註冊時會再次確認白名單，既有會員不會被合併或覆寫；舊版流程留下的未驗證會員也不會自動轉換，需要維運者個別處理。正式郵件服務、註冊防濫用與清理排程尚待完成或確認，不應部署至公開環境。
 
 啟動 `dev-mail` profile 的 Mailpit 後，可額外驗證本機 SMTP 寄信及完整驗證 API 流程（使用測試資料庫與獨立 schema）：
 
@@ -106,3 +109,9 @@ go run ./cmd/cleanup-registrations
 ```
 
 指令每批最多清理 500 筆，單次最多處理 50,000 筆；到達上限時會以非零狀態結束，應再次執行。其他交易鎖住的紀錄會略過，留給下次執行處理。每次輸出清理數量，不輸出 Email 或 token。指令本身不會自動執行：本機需手動執行；部署 Cloud Run 後，可規劃以 Cloud Run Job 和排程器定期執行，並設定失敗重試與監控。目前尚未建立 job 或排程。舊版流程產生的未驗證 `users` 不屬於此清理範圍。
+
+## 密碼登入與簽章金鑰
+
+伺服器需要 `JWT_KEY_ID` 與 `JWT_KEY`；後者是至少 32 bytes 隨機值的無 padding base64url 編碼。可依本機啟動範例產生；勿將金鑰寫入 Git 或日誌。不同環境使用不同金鑰。選用的 `JWT_OLD_KEY_ID` 與 `JWT_OLD_KEY` 必須一起設定，且 ID 與目前金鑰不同；舊金鑰只用來驗證。輪替第一階段將新金鑰設為舊驗證金鑰，讓所有實例先認得它，並繼續用現有金鑰簽發；第二階段交換目前與舊金鑰的設定，逐步切換所有實例使用新金鑰簽發；最後等最後一個實例停止用舊金鑰簽發後至少 15 分鐘及時鐘誤差，再移除舊驗證金鑰。金鑰外洩時立即停止信任該金鑰。正式環境使用 Secret Manager 並限制讀取權限。
+
+呼叫 `POST /auth/login` 提供 `email` 與 `password`，成功回傳 access token、refresh token 及 session 到期時間。受保護請求以 Bearer access token 驗證；refresh 與登出端點尚未實作。重新啟動服務時應沿用同一把本機金鑰，否則舊 access token 會失效。登入限流、網頁 Cookie 和 CSRF 尚待後續工作，公開部署前須完成。

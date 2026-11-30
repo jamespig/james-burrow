@@ -112,3 +112,36 @@ paths:
           content:
             text/html:
               schema: {type: string}
+  /auth/login:
+    post:
+      summary: Sign in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string}
+                password: {type: string}
+      responses:
+        '200':
+          description: Session created; response must not be cached
+          headers:
+            Cache-Control: {schema: {type: string}, description: no-store}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, refresh_token, token_type, expires_in, session_expires_at]
+                properties:
+                  access_token: {type: string}
+                  refresh_token: {type: string}
+                  token_type: {type: string, const: Bearer}
+                  expires_in: {type: integer, const: 900}
+                  session_expires_at: {type: string, format: date-time}
+        '400': {description: Invalid request}
+        '401': {description: Invalid credentials}
+        '503': {description: Service unavailable}

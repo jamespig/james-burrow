@@ -13,7 +13,7 @@
 
 ## Gate 真正檢查什麼
 
-`check.sh` 要求 `TEST_DATABASE_URL`，再跑 Go 格式、`go vet`、`go build` 和整個 `go test -json -count=1 ./...`。`internal/cmd/testgate` 解析結果，要求 migration、管理工具及白名單關鍵測試各自回報 pass；偵測到註冊或本機 SMTP 套件時，註冊與 SMTP 的關鍵測試也必須通過。如果已要求的測試消失、失敗或 skip，gate 失敗。若整個尚未納入版控的註冊功能不存在，不會要求它的測試；此條件也無法偵測整個功能被刪除。維護者有意更名／替換測試時，須同步檢視並更新清單與對應測試。
+`check.sh` 要求 `TEST_DATABASE_URL`，再跑 Go 格式、`go vet`、`go build` 和整個 `go test -json -count=1 ./...`。`internal/cmd/testgate` 解析結果，要求 migration、管理工具及白名單關鍵測試各自回報 pass；偵測到註冊或本機 SMTP 套件時，註冊與 SMTP 的關鍵測試也必須通過。登入 session 整合測試也列為必須通過的項目。如果已要求的測試消失、失敗或 skip，gate 失敗。若整個尚未納入版控的註冊功能不存在，不會要求它的測試；此條件也無法偵測整個功能被刪除。維護者有意更名／替換測試時，須同步檢視並更新清單與對應測試。
 
 這個 gate 是檢查當前程式與測試的證據，並不保證測試涵蓋所有情況；它也不能防止有權修改 workflow 或清單的人刻意移除檢查。GitHub Actions 會執行同一腳本；要求 PR 必須通過、限制誰能修改或合併，必須另外在 GitHub 設定 branch protection／ruleset，本專案未替使用者開啟這些設定。
 

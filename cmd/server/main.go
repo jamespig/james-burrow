@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jamespig/james-burrow/internal/auth"
 	"github.com/jamespig/james-burrow/internal/config"
 	"github.com/jamespig/james-burrow/internal/database"
 	"github.com/jamespig/james-burrow/internal/maildev"
@@ -30,12 +31,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	keys, err := auth.NewKeys(os.Getenv("JWT_KEY_ID"), os.Getenv("JWT_KEY"), os.Getenv("JWT_OLD_KEY_ID"), os.Getenv("JWT_OLD_KEY"))
+	if err != nil {
+		return err
+	}
 	pool, err := database.Open(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	srv := &http.Server{Addr: cfg.Address(), Handler: server.NewHandler(pool.Ping, registration.Handler{Service: registration.New(pool, maildev.Mailer{Addr: "127.0.0.1:1025", VerifyURL: "http://" + net.JoinHostPort("localhost", cfg.Port) + "/verify-email"})}), ReadHeaderTimeout: 5 * time.Second}
+	mux := http.NewServeMux()
+	mux.Handle("/", server.NewHandler(pool.Ping, registration.Handler{Service: registration.New(pool, maildev.Mailer{Addr: "127.0.0.1:1025", VerifyURL: "http://" + net.JoinHostPort("localhost", cfg.Port) + "/verify-email"})}))
+	authHandler := auth.Handler{Service: &auth.Service{Pool: pool, Keys: keys}}
+	mux.HandleFunc("POST /auth/login", authHandler.Login)
+	srv := &http.Server{Addr: cfg.Address(), Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	result := make(chan error, 1)

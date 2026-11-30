@@ -23,6 +23,7 @@ type testKey struct {
 }
 
 var baseTests = []testKey{
+	{"github.com/jamespig/james-burrow/internal/auth", "TestIntegrationLoginSession"},
 	{"github.com/jamespig/james-burrow/internal/database", "TestIntegrationMigrationAndConstraints"},
 	{"github.com/jamespig/james-burrow/internal/management", "TestIntegrationManagement"},
 	{"github.com/jamespig/james-burrow/cmd/burrow-admin", "TestIntegrationAdminCommands"},
