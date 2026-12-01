@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jamespig/james-burrow/internal/articles"
 	"github.com/jamespig/james-burrow/internal/auth"
 	"github.com/jamespig/james-burrow/internal/config"
 	"github.com/jamespig/james-burrow/internal/database"
@@ -54,6 +55,16 @@ func run() error {
 	mux.HandleFunc("POST /auth/refresh", authHandler.Refresh)
 	mux.HandleFunc("POST /auth/logout", authHandler.Logout)
 	mux.HandleFunc("POST /auth/logout-all", authHandler.LogoutAll)
+	articleHandler := articles.Handler{Service: &articles.Service{Pool: pool}}
+	mux.Handle("POST /admin/articles", authHandler.Protect(http.HandlerFunc(articleHandler.Create), true))
+	mux.Handle("GET /admin/articles", authHandler.Protect(http.HandlerFunc(articleHandler.List), true))
+	mux.Handle("GET /admin/articles/{id}", authHandler.Protect(http.HandlerFunc(articleHandler.Get), true))
+	mux.Handle("PUT /admin/articles/{id}/draft", authHandler.Protect(http.HandlerFunc(articleHandler.Save), true))
+	mux.Handle("POST /admin/articles/{id}/publish", authHandler.Protect(http.HandlerFunc(articleHandler.Publish), true))
+	mux.Handle("POST /admin/articles/{id}/unpublish", authHandler.Protect(http.HandlerFunc(articleHandler.Unpublish), true))
+	mux.HandleFunc("GET /articles", articleHandler.PublicList)
+	mux.HandleFunc("GET /articles/{slug}", articleHandler.PublicGet)
+
 	srv := &http.Server{Addr: cfg.Address(), Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -62,7 +63,7 @@ func (h Handler) Protect(next http.Handler, admin bool) http.Handler {
 			respond(w, 401, "UNAUTHORIZED", "Authentication required.")
 			return
 		}
-		role, e := h.Service.Authenticate(r.Context(), parts[1])
+		principal, e := h.Service.AuthenticateIdentity(r.Context(), parts[1])
 		if errors.Is(e, ErrUnauthorized) {
 			respond(w, 401, "UNAUTHORIZED", "Authentication required.")
 			return
@@ -71,10 +72,17 @@ func (h Handler) Protect(next http.Handler, admin bool) http.Handler {
 			respond(w, 503, "SERVICE_UNAVAILABLE", "Please try again later.")
 			return
 		}
-		if admin && role != "admin" {
+		if admin && principal.Role != "admin" {
 			respond(w, 403, "FORBIDDEN", "Access denied.")
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, principal)))
 	})
+}
+
+type principalKey struct{}
+
+func PrincipalFromContext(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(principalKey{}).(Principal)
+	return p, ok
 }

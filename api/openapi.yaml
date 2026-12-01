@@ -220,8 +220,159 @@ paths:
         '403': {description: Origin or CSRF rejected}
         '503': {description: Service unavailable}
 
+  /admin/articles:
+    get:
+      summary: List articles for administrators
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Paginated articles; no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [articles, limit, offset]
+                properties:
+                  articles: {type: array, items: {$ref: '#/components/schemas/AdminArticle'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '400': {description: Invalid pagination}
+        '401': {description: Authentication required}
+        '403': {description: Administrator required}
+        '503': {description: Service unavailable}
+    post:
+      summary: Create an incomplete draft owned by the authenticated administrator
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ArticleDraft'}
+      responses:
+        '201':
+          description: Draft created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MutationResult'}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Administrator required}
+        '503': {description: Service unavailable}
+  /admin/articles/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ArticleID'
+    get:
+      summary: Read an article, draft, and last published version
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Article
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminArticle'}
+        '401': {description: Authentication required}
+        '403': {description: Administrator required}
+        '404': {description: Article not found}
+        '503': {description: Service unavailable}
+  /admin/articles/{id}/draft:
+    parameters:
+      - $ref: '#/components/parameters/ArticleID'
+    put:
+      summary: Replace the draft using the expected revision
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, draft]
+              properties:
+                revision: {type: integer, minimum: 0}
+                draft: {$ref: '#/components/schemas/ArticleDraft'}
+      responses:
+        '200': {description: Draft saved; ID and this mutation's new revision returned}
+        '400': {description: Invalid request}
+        '401': {description: Authentication required}
+        '403': {description: Administrator required}
+        '404': {description: Article not found}
+        '409': {description: Stale revision or attempted slug change}
+        '503': {description: Service unavailable}
+  /admin/articles/{id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/ArticleID'
+    post:
+      summary: Publish a draft or restore the last published version
+      security: [{bearerAuth: []}]
+      requestBody: {$ref: '#/components/requestBodies/Revision'}
+      responses:
+        '200': {description: Published article ID and this mutation's new revision}
+        '400': {description: Invalid input or required field errors in error.fields}
+        '401': {description: Authentication required}
+        '403': {description: Administrator required}
+        '404': {description: Article not found}
+        '409': {description: Stale revision, reserved slug, or invalid state}
+        '503': {description: Service unavailable}
+  /admin/articles/{id}/unpublish:
+    parameters:
+      - $ref: '#/components/parameters/ArticleID'
+    post:
+      summary: Hide the published version while retaining slug and content
+      security: [{bearerAuth: []}]
+      requestBody: {$ref: '#/components/requestBodies/Revision'}
+      responses:
+        '200': {description: Updated article ID and this mutation's new revision}
+        '400': {description: Invalid input}
+        '401': {description: Authentication required}
+        '403': {description: Administrator required}
+        '404': {description: Article not found}
+        '409': {description: Stale revision or invalid state}
+        '503': {description: Service unavailable}
+  /articles:
+    get:
+      summary: List published articles in first publication order
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: Public article summaries; no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [articles, limit, offset]
+                properties:
+                  articles: {type: array, items: {$ref: '#/components/schemas/PublicArticle'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '400': {description: Invalid pagination}
+        '503': {description: Service unavailable}
+  /articles/{slug}:
+    parameters:
+      - in: path
+        name: slug
+        required: true
+        schema: {type: string}
+    get:
+      summary: Read one published article
+      description: Markdown is untrusted source; clients must render and sanitize it safely.
+      responses:
+        '200':
+          description: Published article; no-store
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicArticle'}
+        '404': {description: Article unavailable}
+        '503': {description: Service unavailable}
+
 components:
   securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
     refreshCookie:
       type: apiKey
       in: cookie
@@ -238,3 +389,76 @@ components:
       name: X-CSRF-Token
       required: true
       schema: {type: string}
+
+    Limit:
+      in: query
+      name: limit
+      required: false
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    Offset:
+      in: query
+      name: offset
+      required: false
+      schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}
+    ArticleID:
+      in: path
+      name: id
+      required: true
+      schema: {type: string, format: uuid}
+  requestBodies:
+    Revision:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [revision]
+            properties:
+              revision: {type: integer, minimum: 0}
+  schemas:
+    ArticleDraft:
+      type: object
+      additionalProperties: false
+      description: Draft fields are optional; publication validates required fields and HTTPS cover URL.
+      properties:
+        title: {type: string}
+        summary: {type: string}
+        slug: {type: string}
+        category: {type: string}
+        body_markdown: {type: string}
+        cover_url: {type: string}
+        tags: {type: array, items: {type: string}}
+    AdminArticle:
+      type: object
+      required: [id, author_id, slug, revision, is_published, first_published_at, last_published_at]
+      properties:
+        id: {type: string, format: uuid}
+        author_id: {type: string, format: uuid}
+        slug: {type: [string, 'null']}
+        revision: {type: integer}
+        is_published: {type: boolean}
+        first_published_at: {type: [string, 'null'], format: date-time}
+        last_published_at: {type: [string, 'null'], format: date-time}
+        draft: {$ref: '#/components/schemas/ArticleDraft'}
+        published: {$ref: '#/components/schemas/ArticleDraft'}
+    PublicArticle:
+      type: object
+      required: [slug, title, summary, category, tags, first_published_at, last_published_at]
+      properties:
+        slug: {type: string}
+        title: {type: string}
+        summary: {type: string}
+        category: {type: string}
+        tags: {type: array, items: {type: string}}
+        body_markdown: {type: string, description: Present in article detail, untrusted Markdown}
+        cover_url: {type: string}
+        first_published_at: {type: string, format: date-time}
+        last_published_at: {type: string, format: date-time}
+
+    MutationResult:
+      type: object
+      required: [id, revision]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer}

@@ -115,19 +115,33 @@ func (s *Service) Login(ctx context.Context, email, password string) (Result, er
 	}
 	return Result{access, refresh, "Bearer", 900, expires}, nil
 }
-func (s *Service) Authenticate(ctx context.Context, raw string) (string, error) {
+
+type Principal struct {
+	UserID    string
+	SessionID string
+	Role      string
+}
+
+func (s *Service) AuthenticateIdentity(ctx context.Context, raw string) (Principal, error) {
 	user, sid, e := s.Keys.Verify(raw)
 	if e != nil {
-		return "", ErrUnauthorized
+		return Principal{}, ErrUnauthorized
 	}
 	var userID, sessionID pgtype.UUID
 	if userID.Scan(user) != nil || sessionID.Scan(sid) != nil {
-		return "", ErrUnauthorized
+		return Principal{}, ErrUnauthorized
 	}
 	var role string
 	e = s.Pool.QueryRow(ctx, `SELECT u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND u.id=$2 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.status='active' AND u.email_verified_at IS NOT NULL`, sessionID, userID).Scan(&role)
 	if errors.Is(e, pgx.ErrNoRows) {
-		return "", ErrUnauthorized
+		return Principal{}, ErrUnauthorized
 	}
-	return role, e
+	if e != nil {
+		return Principal{}, e
+	}
+	return Principal{UserID: user, SessionID: sid, Role: role}, nil
+}
+func (s *Service) Authenticate(ctx context.Context, raw string) (string, error) {
+	p, e := s.AuthenticateIdentity(ctx, raw)
+	return p.Role, e
 }
