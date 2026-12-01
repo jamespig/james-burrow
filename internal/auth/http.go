@@ -10,7 +10,10 @@ import (
 	"strings"
 )
 
-type Handler struct{ Service *Service }
+type Handler struct {
+	Service *Service
+	Origin  string
+}
 
 func respond(w http.ResponseWriter, status int, code, message string) {
 	var id [12]byte
@@ -21,6 +24,14 @@ func respond(w http.ResponseWriter, status int, code, message string) {
 }
 func (h Handler) Login(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	if !h.browserOrigin(r) {
+		respond(w, 403, "FORBIDDEN", "Access denied.")
+		return
+	}
+	if !jsonOnly(r) {
+		respond(w, 400, "INVALID_INPUT", "Invalid input.")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	var in struct {
 		Email    string `json:"email"`
@@ -41,11 +52,11 @@ func (h Handler) Login(w http.ResponseWriter, r *http.Request) {
 		respond(w, 503, "SERVICE_UNAVAILABLE", "Please try again later.")
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(result)
+	h.browserResponse(w, result)
 }
 func (h Handler) Protect(next http.Handler, admin bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		parts := strings.Fields(r.Header.Get("Authorization"))
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 			respond(w, 401, "UNAUTHORIZED", "Authentication required.")

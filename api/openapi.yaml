@@ -115,6 +115,8 @@ paths:
   /auth/login:
     post:
       summary: Sign in with email and password
+      parameters:
+        - $ref: '#/components/parameters/Origin'
       requestBody:
         required: true
         content:
@@ -128,20 +130,111 @@ paths:
                 password: {type: string}
       responses:
         '200':
-          description: Session created; response must not be cached
+          description: Session created; response is no-store and sets an HttpOnly refresh cookie
           headers:
             Cache-Control: {schema: {type: string}, description: no-store}
+            Set-Cookie: {schema: {type: string}, description: Host-only Secure HttpOnly SameSite Strict refresh cookie}
           content:
             application/json:
               schema:
                 type: object
-                required: [access_token, refresh_token, token_type, expires_in, session_expires_at]
+                required: [access_token, token_type, expires_in, session_expires_at, csrf_token]
                 properties:
                   access_token: {type: string}
-                  refresh_token: {type: string}
+                  csrf_token: {type: string}
                   token_type: {type: string, const: Bearer}
                   expires_in: {type: integer, const: 900}
                   session_expires_at: {type: string, format: date-time}
         '400': {description: Invalid request}
         '401': {description: Invalid credentials}
+        '403': {description: Origin rejected}
         '503': {description: Service unavailable}
+
+  /auth/csrf:
+    get:
+      summary: Obtain CSRF token after page reload using the host-only refresh cookie
+      security: [{refreshCookie: []}]
+      responses:
+        '200':
+          description: CSRF token, no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [csrf_token]
+                properties:
+                  csrf_token: {type: string}
+        '401': {description: Missing or invalid refresh cookie}
+  /auth/refresh:
+    post:
+      summary: Rotate the refresh cookie and return an access token
+      description: Requires an exact allowed Origin and X-CSRF-Token; replay revokes the session. Returns a new HttpOnly refresh cookie.
+      security: [{refreshCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '200':
+          description: Rotated cookie and access token
+          headers:
+            Cache-Control: {schema: {type: string}, description: no-store}
+            Set-Cookie: {schema: {type: string}, description: Rotated HttpOnly refresh cookie}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, session_expires_at, csrf_token]
+                properties:
+                  access_token: {type: string}
+                  csrf_token: {type: string}
+                  token_type: {type: string, const: Bearer}
+                  expires_in: {type: integer, const: 900}
+                  session_expires_at: {type: string, format: date-time}
+        '401': {description: Invalid or replayed token; session revoked on replay}
+        '403': {description: Origin or CSRF rejected}
+        '503': {description: Service unavailable}
+  /auth/logout:
+    post:
+      summary: Revoke the current session using its current refresh cookie
+      description: Requires the allowed Origin and X-CSRF-Token, even if access token expired.
+      security: [{refreshCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '204': {description: Session revoked and cookie cleared}
+        '401': {description: Invalid refresh cookie}
+        '403': {description: Origin or CSRF rejected}
+        '503': {description: Service unavailable}
+  /auth/logout-all:
+    post:
+      summary: Revoke all sessions belonging to the current refresh cookie
+      description: Requires the allowed Origin and X-CSRF-Token, even if access token expired.
+      security: [{refreshCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '204': {description: Sessions revoked and cookie cleared}
+        '401': {description: Invalid refresh cookie}
+        '403': {description: Origin or CSRF rejected}
+        '503': {description: Service unavailable}
+
+components:
+  securitySchemes:
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-refresh
+  parameters:
+    Origin:
+      in: header
+      name: Origin
+      required: true
+      description: Must exactly match configured ADMIN_ORIGIN
+      schema: {type: string}
+    CSRF:
+      in: header
+      name: X-CSRF-Token
+      required: true
+      schema: {type: string}

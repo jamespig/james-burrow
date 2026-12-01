@@ -42,8 +42,18 @@ func run() error {
 	defer pool.Close()
 	mux := http.NewServeMux()
 	mux.Handle("/", server.NewHandler(pool.Ping, registration.Handler{Service: registration.New(pool, maildev.Mailer{Addr: "127.0.0.1:1025", VerifyURL: "http://" + net.JoinHostPort("localhost", cfg.Port) + "/verify-email"})}))
-	authHandler := auth.Handler{Service: &auth.Service{Pool: pool, Keys: keys}}
+	origin := os.Getenv("ADMIN_ORIGIN")
+	if origin != "" {
+		if err := auth.ValidateOrigin(origin); err != nil {
+			return err
+		}
+	}
+	authHandler := auth.Handler{Service: &auth.Service{Pool: pool, Keys: keys}, Origin: origin}
 	mux.HandleFunc("POST /auth/login", authHandler.Login)
+	mux.HandleFunc("GET /auth/csrf", authHandler.CSRF)
+	mux.HandleFunc("POST /auth/refresh", authHandler.Refresh)
+	mux.HandleFunc("POST /auth/logout", authHandler.Logout)
+	mux.HandleFunc("POST /auth/logout-all", authHandler.LogoutAll)
 	srv := &http.Server{Addr: cfg.Address(), Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
