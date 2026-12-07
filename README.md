@@ -42,7 +42,7 @@ Migration 以 goose 執行並記錄版本；使用 `go run ./cmd/migrate up` 只
 
 停止 API 按 Ctrl-C；停止資料庫執行 `docker compose down`。資料保存在外部 Docker volume `james-burrow_postgres_data`，舊 volume 副本仍需人工管理。不要刪除 volume，除非確定不再需要其資料。
 
-Go module 路徑為 `github.com/jamespig/james-burrow`。
+Go module 路徑為 `github.com/jamespig/james-burrow`。分層、目錄用途與請求路徑見 `docs/architecture.md`。
 
 ## 開發檢查與 CI
 

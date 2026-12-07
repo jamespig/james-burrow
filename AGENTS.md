@@ -1,7 +1,7 @@
 # James Burrow：工作指引
 
 ## 先看哪裡
-- 專案啟動、管理工具：`README.md`；API 合約：`api/openapi.yaml`。
+- 專案啟動、管理工具：`README.md`；架構、分層與執行路徑：`docs/architecture.md`；API 合約：`api/openapi.yaml`。
 - 工作流程與安全邊界：`docs/harness.md`、`docs/review-checklist.md`；任務範本：`docs/tasks/TEMPLATE.md`。
 - 本機交接：`STATE.md`；本機任務合約：`CONTEXT.md`（兩者未納入 Git，缺少時從 Linear／範本建立）。
 - 資料庫結構：`migrations/`；Go 程式與測試：`cmd/`、`internal/`。
