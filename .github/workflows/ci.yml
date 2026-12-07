@@ -40,7 +40,7 @@ jobs:
         run: ./check.sh
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/jam-12-articles-api'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: checks
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -51,7 +51,7 @@ jobs:
       group: backend-production
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Build image
         run: docker build -f deploy/Dockerfile -t "$IMAGE" .
         env:
