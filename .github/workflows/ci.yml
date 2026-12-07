@@ -38,3 +38,36 @@ jobs:
           cache-dependency-path: go.sum
       - name: Run checks
         run: ./check.sh
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/jam-12-articles-api'
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: backend-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f deploy/Dockerfile -t "$IMAGE" .
+        env:
+          IMAGE: asia-southeast1-docker.pkg.dev/james-admin-production/james-admin/api:${{ github.sha }}
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Push image and deploy
+        env:
+          IMAGE: asia-southeast1-docker.pkg.dev/james-admin-production/james-admin/api:${{ github.sha }}
+        run: |
+          gcloud auth configure-docker asia-southeast1-docker.pkg.dev --quiet
+          docker push "$IMAGE"
+          DIGEST=$(gcloud artifacts docker images describe "$IMAGE" --format='value(image_summary.digest)')
+          test -n "$DIGEST"
+          gcloud run deploy james-api --project=james-admin-production --region=asia-southeast1 \
+            --image="asia-southeast1-docker.pkg.dev/james-admin-production/james-admin/api@$DIGEST" --quiet
